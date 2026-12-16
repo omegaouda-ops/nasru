@@ -67,8 +67,8 @@
 
 <div class="overlay" id="startOverlay">
   <div class="panel">
-    <h1>🎯 STICKMAN ARENA <span style="font-size:14px;color:#7ec8ff;vertical-align:middle">v1.7</span></h1>
-    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.7 — камера жёстко следует за игроком</span></div>
+    <h1>🎯 STICKMAN ARENA <span style="font-size:14px;color:#7ec8ff;vertical-align:middle">v1.8</span></h1>
+    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.8 — вся карта всегда на экране, как в Brawl Stars</span></div>
     <div class="hint" style="margin-bottom:16px">
       <span class="key">W A S D</span> — движение &nbsp;•&nbsp; <span class="key">Мышь</span> — прицел &nbsp;•&nbsp; <span class="key">ЛКМ</span> — стрелять (удерживать)<br>
       📱 На телефоне: левая половина экрана — джойстик движения, правая — прицел и стрельба<br>
@@ -110,23 +110,21 @@ if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.round
 /* ============================== БАЗА ============================== */
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
-let VW = 0, VH = 0, DPR = 1, ZOOM = 1, VIEWW = 0, VIEWH = 0;
+const WORLD = { w: 1700, h: 1300 };
+let VW = 0, VH = 0, DPR = 1, ZOOM = 1, OFFX = 0, OFFY = 0;
 function resize(){
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   VW = window.innerWidth; VH = window.innerHeight;
   cv.width = VW * DPR; cv.height = VH * DPR;
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  ZOOM = Math.max(1, VW/1400, VH/950);
+  ZOOM = Math.min(VW/WORLD.w, VH/WORLD.h);
   if(!(ZOOM>0) || !isFinite(ZOOM)) ZOOM = 1;
-  VIEWW = VW/ZOOM; VIEWH = VH/ZOOM;
-  if(!(VIEWW>0) || !isFinite(VIEWW) || VIEWW > 1500){ ZOOM = Math.max(1, VW/1500); VIEWW = VW/ZOOM; }
-  if(!(VIEWH>0) || !isFinite(VIEWH) || VIEWH > 1000){ ZOOM = Math.max(ZOOM, VH/1000); VIEWH = VH/ZOOM; }
+  OFFX = (VW - WORLD.w*ZOOM)/2;
+  OFFY = (VH - WORLD.h*ZOOM)/2;
 }
 window.addEventListener('resize', resize); resize();
 
-const WORLD = { w: 1700, h: 1300 };
 const clamp = (v,a,b)=> v<a?a : v>b?b : v;
-function camClamp(v, lo, hi){ return !(hi>lo) ? Math.max(0,lo) : clamp(v, lo, hi); }
 const rand = (a,b)=> a + Math.random()*(b-a);
 const dist2 = (ax,ay,bx,by)=>{ const dx=ax-bx, dy=ay-by; return dx*dx+dy*dy; };
 const TAU = Math.PI*2;
@@ -284,7 +282,6 @@ function resetRun(){
   player.ammo = w0.mag; player.magSize = w0.mag; player.reloadTime = w0.reload; player.reloading = 0;
   bullets = []; enemies = []; coins = []; parts = []; texts = []; rings = [];
   wave = 0; spawnQueue = []; breakTimer = 1.6; runKills = 0; runEarned = 0;
-  cam.x = camClamp(cx - VIEWW/2, 0, WORLD.w-VIEWW); cam.y = camClamp(cy - VIEWH/2, 0, WORLD.h-VIEWH);
 }
 
 /* ============================== ЧАСТИЦЫ ============================== */
@@ -445,7 +442,7 @@ function update(dt){
   if(ml>0) player.walk += dt*11;
   player.pvx = mx*spd; player.pvy = my*spd;
   collideEntity(player);
-  player.aim = Math.atan2(mouse.y/ZOOM + cam.y - (player.y-6), mouse.x/ZOOM + cam.x - player.x);
+  player.aim = Math.atan2((mouse.y-OFFY)/ZOOM - (player.y-6), (mouse.x-OFFX)/ZOOM - player.x);
   player.cooldown = Math.max(0, player.cooldown - dt);
   if(player.reloading>0){
     player.reloading -= dt;
@@ -458,11 +455,6 @@ function update(dt){
   if(mouse.down) shoot();
 
   // камера
-  if(!(VIEWW>0) || !isFinite(VIEWW) || !(VIEWH>0) || !isFinite(VIEWH)){ resize(); }
-  const tx = camClamp(player.x - VIEWW/2, 0, WORLD.w-VIEWW);
-  const ty = camClamp(player.y - VIEWH/2, 0, WORLD.h-VIEWH);
-  cam.x = tx;
-  cam.y = ty;
   shake = Math.max(0, shake - dt*30);
   flash = Math.max(0, flash - dt*3);
   slowmo = Math.max(0, slowmo - dt);
@@ -700,7 +692,7 @@ function updateHUD(){
   document.getElementById('wepPill').textContent = player.reloading>0
     ? '⟳ Перезарядка...'
     : `🔫 ${WEAPONS[save.weapon].name} ${player.ammo}/${player.magSize}`;
-  document.getElementById('dbg').textContent = `v1.7 | x:${Math.round(player.x)} y:${Math.round(player.y)} | cam:${Math.round(cam.x)},${Math.round(cam.y)}`;
+  document.getElementById('dbg').textContent = `v1.8 | x:${Math.round(player.x)} y:${Math.round(player.y)} | вся карта на экране`;
 }
 
 /* ============================== РИСОВАНИЕ ============================== */
@@ -1031,9 +1023,11 @@ function drawTree(o){
 
 function render(){
   const sx = (Math.random()-.5)*shake, sy = (Math.random()-.5)*shake;
+  ctx.fillStyle = '#0b1220';
+  ctx.fillRect(0, 0, VW, VH);
   ctx.save();
+  ctx.translate(OFFX + sx*ZOOM, OFFY + sy*ZOOM);
   ctx.scale(ZOOM, ZOOM);
-  ctx.translate(-cam.x+sx, -cam.y+sy);
 
   ctx.drawImage(bg, 0, 0);
 
