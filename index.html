@@ -70,6 +70,7 @@
     <div class="sub">Защищай центр арены от волн зомби и лучников</div>
     <div class="hint" style="margin-bottom:16px">
       <span class="key">W A S D</span> — движение &nbsp;•&nbsp; <span class="key">Мышь</span> — прицел &nbsp;•&nbsp; <span class="key">ЛКМ</span> — стрелять (удерживать)<br>
+      📱 На телефоне: левая половина экрана — джойстик движения, правая — прицел и стрельба<br>
       Уворачивайся от стрел! Попади пулей в стрелу — она отлетит назад и ранит мобов 💸<br>
       За каждого моба — 10 монет. После смерти монеты остаются: покупай оружие и прокачку!
     </div>
@@ -377,6 +378,11 @@ function update(dt){
   let my = (keys['s']||keys['ы']||keys['arrowdown']?1:0) - (keys['w']||keys['ц']||keys['arrowup']?1:0);
   const ml = Math.hypot(mx,my);
   if(ml>0){ mx/=ml; my/=ml; }
+  if(joy.id!==null){
+    const jd = Math.hypot(joy.dx, joy.dy);
+    if(jd > 9){ mx = joy.dx/jd; my = joy.dy/jd; }
+    else { mx = 0; my = 0; }
+  }
   const spd = player.baseSpeed * statMove();
   player.x += mx*spd*dt; player.y += my*spd*dt;
   if(ml>0) player.walk += dt*11;
@@ -896,6 +902,15 @@ function render(){
     rg.addColorStop(0,'rgba(255,0,0,0)'); rg.addColorStop(1,`rgba(255,0,0,${pulse})`);
     ctx.fillStyle = rg; ctx.fillRect(0,0,VW,VH);
   }
+
+  // виртуальный джойстик (телефон/планшет)
+  if(joy.id!==null){
+    ctx.strokeStyle = 'rgba(255,255,255,.25)'; ctx.lineWidth = 3;
+    ctx.fillStyle = 'rgba(255,255,255,.08)';
+    ctx.beginPath(); ctx.arc(joy.ox, joy.oy, 58, 0, TAU); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.arc(joy.ox+joy.dx, joy.oy+joy.dy, 26, 0, TAU); ctx.fill();
+  }
 }
 
 /* ============================== МАГАЗИН ============================== */
@@ -958,6 +973,59 @@ cv.addEventListener('mousemove', e=>{ mouse.x = e.clientX; mouse.y = e.clientY; 
 cv.addEventListener('mousedown', e=>{ if(e.button===0){ mouse.down = true; audio(); } });
 window.addEventListener('mouseup', e=>{ if(e.button===0) mouse.down = false; });
 cv.addEventListener('contextmenu', e=>e.preventDefault());
+cv.style.touchAction = 'none';
+
+/* сенсорное управление: левая половина — джойстик, правая — прицел и огонь */
+const joy = { id:null, ox:0, oy:0, dx:0, dy:0 };
+const aimT = { id:null };
+function handleTouchStart(e){
+  e.preventDefault(); audio();
+  for(const t of e.changedTouches){
+    if(t.clientX < VW*0.5 && joy.id===null){
+      joy.id = t.identifier; joy.ox = t.clientX; joy.oy = t.clientY; joy.dx = 0; joy.dy = 0;
+    } else if(aimT.id===null){
+      aimT.id = t.identifier;
+      mouse.x = t.clientX; mouse.y = t.clientY; mouse.down = true;
+    }
+  }
+}
+function handleTouchMove(e){
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier===joy.id){
+      let dx = t.clientX-joy.ox, dy = t.clientY-joy.oy;
+      const d = Math.hypot(dx,dy);
+      if(d > 55){ dx = dx/d*55; dy = dy/d*55; }
+      joy.dx = dx; joy.dy = dy;
+    } else if(t.identifier===aimT.id){
+      mouse.x = t.clientX; mouse.y = t.clientY;
+    }
+  }
+}
+function handleTouchEnd(e){
+  e.preventDefault();
+  for(const t of e.changedTouches){
+    if(t.identifier===joy.id){ joy.id = null; joy.dx = 0; joy.dy = 0; }
+    else if(t.identifier===aimT.id){ aimT.id = null; mouse.down = false; }
+  }
+}
+cv.addEventListener('touchstart', handleTouchStart, {passive:false});
+cv.addEventListener('touchmove', handleTouchMove, {passive:false});
+cv.addEventListener('touchend', handleTouchEnd, {passive:false});
+cv.addEventListener('touchcancel', handleTouchEnd, {passive:false});
+
+/* показ ошибок на экране вместо тихой заморозки */
+function showError(msg){
+  let el = document.getElementById('errbox');
+  if(!el){
+    el = document.createElement('div');
+    el.id = 'errbox';
+    el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;background:rgba(140,10,10,.9);color:#fff;padding:8px 12px;border-radius:8px;font:12px monospace;max-width:92vw;white-space:pre-wrap;';
+    document.body.appendChild(el);
+  }
+  el.textContent = msg;
+}
+window.addEventListener('error', e=> showError('⚠ Ошибка: ' + (e.message||e.type) + (e.lineno?(' (строка '+e.lineno+')'):'')));
 
 document.getElementById('bigbtn').onclick = ()=>{
   audio();
@@ -974,17 +1042,21 @@ resetRun(); state = 'menu'; updateHUD();
 let last = performance.now();
 function loop(now){
   let dt = Math.min(0.033, (now-last)/1000); last = now;
-  if(slowmo>0) dt *= .3;
-  if(state==='play') update(dt);
-  else {
-    // лёгкая анимация в меню/смерти
-    for(let i=parts.length-1;i>=0;i--){ const p=parts[i]; p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=Math.pow(.05,dt); p.vy*=Math.pow(.05,dt); if(p.life<=0) parts.splice(i,1); }
-    shake = Math.max(0, shake-dt*30); flash = Math.max(0, flash-dt*3);
+  try {
+    if(slowmo>0) dt *= .3;
+    if(state==='play') update(dt);
+    else {
+      // лёгкая анимация в меню/смерти
+      for(let i=parts.length-1;i>=0;i--){ const p=parts[i]; p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=Math.pow(.05,dt); p.vy*=Math.pow(.05,dt); if(p.life<=0) parts.splice(i,1); }
+      shake = Math.max(0, shake-dt*30); flash = Math.max(0, flash-dt*3);
+    }
+    mx_last = (keys['d']||keys['в']?1:0)-(keys['a']||keys['ф']?1:0);
+    my_last = (keys['s']||keys['ы']?1:0)-(keys['w']||keys['ц']?1:0);
+    const l = Math.hypot(mx_last,my_last); if(l>0){ mx_last/=l; my_last/=l; }
+    render();
+  } catch(e){
+    showError('⚠ Ошибка в игре: ' + (e && e.message ? e.message : e));
   }
-  mx_last = (keys['d']||keys['в']?1:0)-(keys['a']||keys['ф']?1:0);
-  my_last = (keys['s']||keys['ы']?1:0)-(keys['w']||keys['ц']?1:0);
-  const l = Math.hypot(mx_last,my_last); if(l>0){ mx_last/=l; my_last/=l; }
-  render();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
