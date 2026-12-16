@@ -64,7 +64,7 @@
 <div class="hud" id="centermsg"></div>
 <div id="coinpop"></div>
 
-<div class="overlay hidden" id="startOverlay">
+<div class="overlay" id="startOverlay">
   <div class="panel">
     <h1>🎯 STICKMAN ARENA</h1>
     <div class="sub">Защищай центр арены от волн зомби и лучников</div>
@@ -92,6 +92,19 @@
 
 <script>
 'use strict';
+/* полифилл roundRect для старых браузеров */
+if (window.CanvasRenderingContext2D && !CanvasRenderingContext2D.prototype.roundRect){
+  CanvasRenderingContext2D.prototype.roundRect = function(x,y,w,h,r){
+    r = Math.min(typeof r==='number'?r:0, Math.abs(w)/2, Math.abs(h)/2);
+    this.moveTo(x+r,y);
+    this.arcTo(x+w,y,x+w,y+h,r);
+    this.arcTo(x+w,y+h,x,y+h,r);
+    this.arcTo(x,y+h,x,y,r);
+    this.arcTo(x,y,x+w,y,r);
+    this.closePath();
+    return this;
+  };
+}
 /* ============================== БАЗА ============================== */
 const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
