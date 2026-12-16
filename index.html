@@ -58,6 +58,7 @@
     <div class="pill">⚔ <span id="waveText">Волна 1</span></div>
     <div class="pill" id="wepPill">🔫 Пистолет</div>
   </div>
+  <div id="dbg" style="position:fixed;top:8px;right:10px;color:rgba(255,255,255,.5);font:11px monospace;text-shadow:0 1px 2px #000;"></div>
 </div>
 <div class="hud" id="wavebanner"></div>
 <div class="hud" id="waveinfo"></div>
@@ -453,7 +454,10 @@ function update(dt){
   // камера
   const tx = clamp(player.x - VIEWW/2, 0, Math.max(0,WORLD.w-VIEWW));
   const ty = clamp(player.y - VIEWH/2, 0, Math.max(0,WORLD.h-VIEWH));
-  cam.x += (tx-cam.x)*Math.min(1, dt*7); cam.y += (ty-cam.y)*Math.min(1, dt*7);
+  cam.x += (tx-cam.x)*Math.min(1, dt*9);
+  cam.y += (ty-cam.y)*Math.min(1, dt*9);
+  if(Math.abs(tx-cam.x) > 70) cam.x = tx;
+  if(Math.abs(ty-cam.y) > 70) cam.y = ty;
   shake = Math.max(0, shake - dt*30);
   flash = Math.max(0, flash - dt*3);
   slowmo = Math.max(0, slowmo - dt);
@@ -691,6 +695,7 @@ function updateHUD(){
   document.getElementById('wepPill').textContent = player.reloading>0
     ? '⟳ Перезарядка...'
     : `🔫 ${WEAPONS[save.weapon].name} ${player.ammo}/${player.magSize}`;
+  document.getElementById('dbg').textContent = `x:${Math.round(player.x)} y:${Math.round(player.y)} | cam:${Math.round(cam.x)},${Math.round(cam.y)}`;
 }
 
 /* ============================== РИСОВАНИЕ ============================== */
@@ -1270,7 +1275,7 @@ function showError(msg){
   if(!el){
     el = document.createElement('div');
     el.id = 'errbox';
-    el.style.cssText = 'position:fixed;left:8px;bottom:8px;z-index:99;background:rgba(140,10,10,.9);color:#fff;padding:8px 12px;border-radius:8px;font:12px monospace;max-width:92vw;white-space:pre-wrap;';
+    el.style.cssText = 'position:fixed;top:0;left:0;right:0;z-index:99;background:rgba(180,10,10,.95);color:#fff;padding:10px 14px;font:14px monospace;text-align:center;';
     document.body.appendChild(el);
   }
   el.textContent = msg;
