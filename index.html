@@ -155,10 +155,10 @@ const SFX = {
 
 /* ============================== ДАННЫЕ ============================== */
 const WEAPONS = {
-  pistol:  { name:'Пистолет',  dmg:26, rate:3.2, spd:760, spread:0.035, pellets:1, sfx:'shoot',   cost:0,   color:'#ffd166', len:26 },
-  smg:     { name:'Автомат',   dmg:13, rate:9.5, spd:820, spread:0.10,  pellets:1, sfx:'smg',     cost:60,  color:'#8fd0ff', len:30 },
-  shotgun: { name:'Дробовик',  dmg:11, rate:1.5, spd:640, spread:0.26,  pellets:5, sfx:'shotgun', cost:90,  color:'#ff9f68', len:28 },
-  rifle:   { name:'Винтовка',  dmg:62, rate:1.3, spd:1050,spread:0.008, pellets:1, sfx:'rifle',   cost:130, color:'#c39cff', len:34 },
+  pistol:  { name:'Пистолет',  dmg:26, rate:3.2, spd:760, spread:0.035, pellets:1, sfx:'shoot',   cost:0,   color:'#ffd166', len:26, shake:2.2 },
+  smg:     { name:'Автомат',   dmg:13, rate:9.5, spd:820, spread:0.10,  pellets:1, sfx:'smg',     cost:60,  color:'#8fd0ff', len:30, shake:0.9 },
+  shotgun: { name:'Дробовик',  dmg:11, rate:1.5, spd:640, spread:0.26,  pellets:5, sfx:'shotgun', cost:90,  color:'#ff9f68', len:28, shake:5.5 },
+  rifle:   { name:'Винтовка',  dmg:62, rate:1.3, spd:1050,spread:0.008, pellets:1, sfx:'rifle',   cost:130, color:'#c39cff', len:34, shake:3.2 },
 };
 const UPG_NAMES = { dmg:'Урон', rate:'Скорострельность', move:'Скорость бега' };
 
@@ -202,6 +202,10 @@ function addTree(x,y){ obstacles.push({x:x-11,y:y-11,w:22,h:22,type:'tree',bush:
 })();
 const pond = { x: 1150, y: 1120, rx: 150, ry: 95 };
 const lamps = [{x:110,y:110},{x:1590,y:110},{x:110,y:1190},{x:1590,y:1190}];
+const tufts = [];
+for(let i=0;i<80;i++) tufts.push({x:rand(50,WORLD.w-50), y:rand(50,WORLD.h-50), s:rand(.7,1.4), ph:rand(0,TAU)});
+const motes = [];
+for(let i=0;i<45;i++) motes.push({x:rand(0,WORLD.w), y:rand(0,WORLD.h), r:rand(1,2.6), vx:rand(-9,9), vy:rand(-6,6), ph:rand(0,TAU), warm:Math.random()<.35});
 
 /* ============================== ФОН (пре-рендер) ============================== */
 const bg = document.createElement('canvas');
@@ -255,7 +259,7 @@ bg.width = WORLD.w; bg.height = WORLD.h;
 /* ============================== СОСТОЯНИЕ ============================== */
 let state = 'menu'; // menu | play | dying | dead
 let cam = { x: 0, y: 0 }, shake = 0, flash = 0, slowmo = 0;
-let player, bullets, enemies, coins, parts, texts, sparks;
+let player, bullets, enemies, coins, parts, texts, rings;
 let wave = 0, spawnQueue = [], breakTimer = 2, runKills = 0, runEarned = 0;
 let mouse = { x: 0, y: 0, down: false };
 const keys = {};
@@ -265,9 +269,9 @@ function resetRun(){
   player = {
     x: cx, y: cy, r: 17, hp: 100, maxHp: 100,
     baseSpeed: 235, aim: 0, walk: 0, cooldown: 0, iframes: 0, muzzle: 0,
-    recoil: 0, hurtT: 0,
+    recoil: 0, hurtT: 0, pvx: 0, pvy: 0,
   };
-  bullets = []; enemies = []; coins = []; parts = []; texts = []; sparks = [];
+  bullets = []; enemies = []; coins = []; parts = []; texts = []; rings = [];
   wave = 0; spawnQueue = []; breakTimer = 1.6; runKills = 0; runEarned = 0;
   cam.x = clamp(cx - VW/2, 0, WORLD.w-VW); cam.y = clamp(cy - VH/2, 0, WORLD.h-VH);
 }
@@ -291,7 +295,7 @@ function shoot(){
   if(player.cooldown > 0) return;
   player.cooldown = 1/w.rate;
   player.muzzle = .07; player.recoil = 5;
-  shake = Math.min(shake + (w.pellets>1?7:2.5), 12);
+  shake = Math.min(shake + w.shake, 12);
   for(let i=0;i<w.pellets;i++){
     const a = player.aim + rand(-w.spread, w.spread);
     bullets.push({ type:'bullet', x: player.x + Math.cos(player.aim)*22, y: player.y - 6 + Math.sin(player.aim)*22,
@@ -302,6 +306,16 @@ function shoot(){
 }
 
 /* ============================== ВРАГИ ============================== */
+function hasLOS(x0,y0,x1,y1){
+  const steps = Math.ceil(Math.hypot(x1-x0, y1-y0)/36);
+  for(let i=1;i<steps;i++){
+    const x = x0+(x1-x0)*i/steps, y = y0+(y1-y0)*i/steps;
+    for(const o of obstacles){
+      if(o.collide && x>o.x && x<o.x+o.w && y>o.y && y<o.y+o.h) return false;
+    }
+  }
+  return true;
+}
 function spawnEnemy(kind){
   let x, y, tries = 0;
   do {
@@ -314,15 +328,19 @@ function spawnEnemy(kind){
   } while(tries<20 && insideObstacle(x,y,26));
   const wv = wave;
   if(kind==='zombie') enemies.push({ kind:'zombie', x, y, r:16, hp:50+wv*8, maxHp:50+wv*8, speed:88+wv*3, atkCd:0, windup:0, flashT:0, walk:0, dir:1 });
-  else enemies.push({ kind:'archer', x, y, r:15, hp:36+wv*6, maxHp:36+wv*6, speed:74+wv*2.5, atkCd:rand(1,2.4), flashT:0, walk:0, dir:1, strafe:Math.random()<.5?1:-1 });
+  else if(kind==='archer') enemies.push({ kind:'archer', x, y, r:15, hp:40+wv*7, maxHp:40+wv*7, speed:78+wv*2.5, atkCd:rand(1,2.2), flashT:0, walk:0, dir:1, strafe:Math.random()<.5?1:-1 });
+  else enemies.push({ kind:'gunner', x, y, r:16, hp:46+wv*7, maxHp:46+wv*7, speed:96+wv*2.5, atkCd:rand(1.2,2), tele:0, shotAng:0, flashT:0, walk:0, strafe:Math.random()<.5?1:-1 });
+  rings.push({ x, y, r:6, max:46, life:.55, t:.55 });
   puff(x,y,10,'#a7f3d0',90,.5,3);
 }
 function startWave(){
   wave++;
   const z = 3 + wave, a = Math.max(1, Math.round(wave*0.8));
+  const g = wave>=5 ? 1 + Math.floor((wave-5)/2) : 0;
   for(let i=0;i<z;i++) spawnQueue.push({ kind:'zombie', t: i*0.55 });
   for(let i=0;i<a;i++) spawnQueue.push({ kind:'archer', t: 0.9 + i*0.8 });
-  banner(`ВОЛНА ${wave}`, `🧟 ${z}   🏹 ${a}`);
+  for(let i=0;i<g;i++) spawnQueue.push({ kind:'gunner', t: 1.5 + i*1.1 });
+  banner(`ВОЛНА ${wave}`, `🧟 ${z}   🏹 ${a}` + (g?`   🔫 ${g}`:''));
   SFX.wave();
 }
 function banner(main, sub){
@@ -386,6 +404,7 @@ function update(dt){
   const spd = player.baseSpeed * statMove();
   player.x += mx*spd*dt; player.y += my*spd*dt;
   if(ml>0) player.walk += dt*11;
+  player.pvx = mx*spd; player.pvy = my*spd;
   collideEntity(player);
   player.aim = Math.atan2(mouse.y + cam.y - (player.y-6), mouse.x + cam.x - player.x);
   player.cooldown = Math.max(0, player.cooldown - dt);
@@ -418,6 +437,16 @@ function update(dt){
     const b = bullets[i];
     b.life -= dt;
     b.x += b.vx*dt; b.y += b.vy*dt;
+    if(b.type==='arrow' && !b.friendly && b.home > 0){
+      b.home -= dt;
+      const ta = Math.atan2(player.y-6-b.y, player.x-b.x);
+      const ca = Math.atan2(b.vy, b.vx);
+      let diff = ta-ca;
+      while(diff>Math.PI) diff-=TAU; while(diff<-Math.PI) diff+=TAU;
+      const turn = clamp(diff, -1.5*dt, 1.5*dt);
+      const sp = Math.hypot(b.vx,b.vy);
+      b.vx = Math.cos(ca+turn)*sp; b.vy = Math.sin(ca+turn)*sp;
+    }
     let dead = b.life<=0;
     if(!dead && bulletHitsObstacle(b)){
       puff(b.x,b.y,5,b.friendly?'#ffd166':'#c9b28a',110,.25,2.5); dead = true;
@@ -452,7 +481,7 @@ function update(dt){
           }
         }
       }
-    } else if(!dead && b.type==='arrow' && !b.friendly){
+    } else if(!dead && !b.friendly){
       if(player.iframes<=0 && dist2(b.x,b.y,player.x,player.y-6) < (player.r+4)*(player.r+4)){
         hurtPlayer(b.dmg);
         puff(b.x,b.y,8,'#ff5b5b',150,.4,3);
@@ -486,21 +515,54 @@ function update(dt){
         else { e.x += dx/d*e.speed*dt; e.y += dy/d*e.speed*dt; }
       }
       if(e.atkCd>0) e.atkCd-=dt;
-    } else {
+    } else if(e.kind==='archer'){
       e.walk += dt*7;
       e.atkCd -= dt;
-      const ideal = 330;
+      const los = hasLOS(e.x, e.y, player.x, player.y);
+      const ideal = 340;
       let mvx = 0, mvy = 0;
-      if(d > ideal+60){ mvx = dx/d; mvy = dy/d; }
-      else if(d < ideal-80){ mvx = -dx/d; mvy = -dy/d; }
-      else { mvx = -dy/d*e.strafe; mvy = dx/d*e.strafe; if(Math.random()<dt*.4) e.strafe*=-1; }
+      if(!los){ mvx = dx/d; mvy = dy/d; }
+      else if(d > ideal+70){ mvx = dx/d; mvy = dy/d; }
+      else if(d < ideal-90){ mvx = -dx/d; mvy = -dy/d; }
+      else { mvx = -dy/d*e.strafe; mvy = dx/d*e.strafe; if(Math.random()<dt*.7) e.strafe*=-1; }
       e.x += mvx*e.speed*dt; e.y += mvy*e.speed*dt;
-      if(e.atkCd<=0 && d < 620){
-        e.atkCd = rand(2.1,3.0) - Math.min(1, wave*0.04);
-        const ang = Math.atan2(player.y-6-e.y, player.x-e.x) + rand(-.07,.07);
-        const sp = 330 + wave*9;
-        bullets.push({ type:'arrow', x:e.x+Math.cos(ang)*16, y:e.y+Math.sin(ang)*16, vx:Math.cos(ang)*sp, vy:Math.sin(ang)*sp, dmg:11+wave, life:3, friendly:false });
+      if(e.atkCd<=0 && los && d < 680){
+        e.atkCd = Math.max(1.4, rand(2.0,2.8) - wave*0.05);
+        const aspd = 400 + wave*12;
+        const lead = Math.min(0.8, d/aspd);
+        const tx = player.x + player.pvx*lead*0.75;
+        const ty = player.y-6 + player.pvy*lead*0.75;
+        const ang = Math.atan2(ty-e.y, tx-e.x) + rand(-.05,.05);
+        bullets.push({ type:'arrow', x:e.x+Math.cos(ang)*16, y:e.y+Math.sin(ang)*16, vx:Math.cos(ang)*aspd, vy:Math.sin(ang)*aspd, dmg:11+wave, life:3, friendly:false, home:1.4 });
         beep(600,.08,'triangle',.06,-200);
+      }
+    } else {
+      e.walk += dt*8;
+      e.atkCd -= dt;
+      if(e.tele > 0){
+        e.tele -= dt;
+        if(e.tele<=0){
+          const ang = e.shotAng;
+          bullets.push({ type:'bullet', x:e.x+Math.cos(ang)*20, y:e.y-6+Math.sin(ang)*20, vx:Math.cos(ang)*470, vy:Math.sin(ang)*470, dmg:9+Math.floor(wave*1.2), life:2.2, friendly:false, color:'#ff8855' });
+          puff(e.x+Math.cos(ang)*24, e.y-6+Math.sin(ang)*24, 4, '#ffbb88', 130, .2, 2.5);
+          beep(240,.1,'square',.08,-140);
+        }
+      } else {
+        const los = hasLOS(e.x, e.y, player.x, player.y);
+        const ideal = 300;
+        let mvx = 0, mvy = 0;
+        if(!los){ mvx = dx/d; mvy = dy/d; }
+        else if(d > ideal+60){ mvx = dx/d; mvy = dy/d; }
+        else if(d < ideal-70){ mvx = -dx/d; mvy = -dy/d; }
+        else { mvx = -dy/d*e.strafe; mvy = dx/d*e.strafe; if(Math.random()<dt*.8) e.strafe*=-1; }
+        e.x += mvx*e.speed*dt; e.y += mvy*e.speed*dt;
+        if(e.atkCd<=0 && los && d < 560){
+          e.atkCd = Math.max(1.5, rand(2.0,2.6) - wave*0.04);
+          e.tele = .42;
+          const lead = Math.min(0.7, d/470);
+          e.shotAng = Math.atan2(player.y-6+player.pvy*lead-e.y+6, player.x+player.pvx*lead-e.x) + rand(-.06,.06);
+          beep(500,.1,'triangle',.05,300);
+        }
       }
     }
     collideEntity(e);
@@ -535,6 +597,14 @@ function update(dt){
       puff(c.x,c.y,5,'#ffd24a',90,.35,2.5);
       SFX.coin(); persist(); updateHUD();
     }
+  }
+
+  // кольца спавна
+  for(let i=rings.length-1;i>=0;i--){
+    const r = rings[i];
+    r.life -= dt;
+    r.r = 6 + (1 - Math.max(0,r.life)/r.t) * r.max;
+    if(r.life<=0) rings.splice(i,1);
   }
 
   // частицы и текст
@@ -617,11 +687,32 @@ function drawStickman(p){
   ctx.strokeStyle = '#2c3e5f'; ctx.lineWidth = 4;
   ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(12, 3); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(12,-3); ctx.stroke();
-  // пистолет
-  ctx.fillStyle = '#3a4557';
-  ctx.fillRect(10, -3.5, 20, 6);
-  ctx.fillRect(10, 1, 5, 7);
-  ctx.fillStyle = '#202838'; ctx.fillRect(24, -2.5, 6, 4);
+  // оружие: своя форма для каждого
+  const wk = save.weapon;
+  if(wk==='pistol'){
+    ctx.fillStyle = '#3a4557';
+    ctx.fillRect(10, -3.5, 20, 6);
+    ctx.fillRect(10, 1, 5, 7);
+    ctx.fillStyle = '#202838'; ctx.fillRect(24, -2.5, 6, 4);
+  } else if(wk==='smg'){
+    ctx.fillStyle = '#39435a';
+    ctx.fillRect(8, -4, 30, 7);
+    ctx.fillRect(15, 3, 5, 10);
+    ctx.fillRect(30, -3, 11, 4);
+    ctx.fillStyle = '#202838'; ctx.fillRect(38, -2.5, 5, 3.5);
+  } else if(wk==='shotgun'){
+    ctx.fillStyle = '#6d4520'; ctx.fillRect(8, -3, 13, 6);
+    ctx.fillStyle = '#39435a'; ctx.fillRect(19, -4, 27, 5.5);
+    ctx.fillStyle = '#6d4520'; ctx.fillRect(21, 1.5, 9, 4.5);
+    ctx.fillStyle = '#202838'; ctx.fillRect(43, -3.2, 4, 4);
+  } else {
+    ctx.fillStyle = '#39435a';
+    ctx.fillRect(8, -3.5, 40, 5);
+    ctx.fillRect(12, 1, 6, 8);
+    ctx.fillStyle = '#202838';
+    ctx.beginPath(); ctx.arc(26, -7.5, 4, 0, TAU); ctx.fill();
+    ctx.fillRect(22, -9, 9, 3);
+  }
   if(p.muzzle>0){
     const m = p.muzzle/.07;
     ctx.globalAlpha = m;
@@ -634,11 +725,27 @@ function drawStickman(p){
     ctx.globalAlpha = 1;
   }
   ctx.restore();
+  // лазерный прицел
+  const lx = Math.cos(p.aim), ly = Math.sin(p.aim);
+  ctx.setLineDash([5, 9]);
+  ctx.strokeStyle = 'rgba(255,209,102,.30)'; ctx.lineWidth = 1.6;
+  ctx.beginPath();
+  ctx.moveTo(p.x-0+lx*32, p.y-6+ly*32);
+  ctx.lineTo(p.x+lx*130, p.y-6+ly*130);
+  ctx.stroke();
+  ctx.setLineDash([]);
+  ctx.fillStyle = 'rgba(255,209,102,.5)';
+  ctx.beginPath(); ctx.arc(p.x+lx*130, p.y-6+ly*130, 2.2, 0, TAU); ctx.fill();
   // голова (большая, как в Brawl Stars)
   const hr = 13;
-  ctx.fillStyle = '#ffffff';
+  const hg = ctx.createRadialGradient(-4, -23, 2, 0, -18, hr+3);
+  hg.addColorStop(0, '#ffffff'); hg.addColorStop(1, '#c6d0e2');
+  ctx.fillStyle = hg;
   ctx.strokeStyle = '#1e2a40'; ctx.lineWidth = 3;
   ctx.beginPath(); ctx.arc(0,-18,hr,0,TAU); ctx.fill(); ctx.stroke();
+  // блик
+  ctx.fillStyle = 'rgba(255,255,255,.85)';
+  ctx.beginPath(); ctx.arc(-5, -23, 2.4, 0, TAU); ctx.fill();
   // глаза смотрят на прицел
   const ex = Math.cos(p.aim)*3.5, ey = Math.sin(p.aim)*2.5;
   ctx.fillStyle = '#1e2a40';
@@ -717,6 +824,49 @@ function drawArcher(e){
   ctx.restore();
   ctx.restore();
   hpBar(e);
+}
+
+function drawGunner(e){
+  const bob = Math.sin(e.walk)*2;
+  drawShadow(e.x, e.y+13, 13, 5.5);
+  ctx.save();
+  ctx.translate(e.x, e.y+bob);
+  const ang = e.tele>0 ? e.shotAng : Math.atan2(player.y-6-e.y, player.x-e.x);
+  const lw = Math.sin(e.walk)*6;
+  ctx.strokeStyle = '#4a2a35'; ctx.lineWidth = 4.5; ctx.lineCap='round';
+  ctx.beginPath(); ctx.moveTo(-4,2); ctx.lineTo(-4+lw,13); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(4,2); ctx.lineTo(4-lw,13); ctx.stroke();
+  ctx.strokeStyle = '#5d3542'; ctx.lineWidth = 5;
+  ctx.beginPath(); ctx.moveTo(0,-8); ctx.lineTo(0,3); ctx.stroke();
+  ctx.save(); ctx.rotate(ang);
+  ctx.strokeStyle = '#5d3542'; ctx.lineWidth = 4;
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(12, 3); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(0,0); ctx.lineTo(12,-3); ctx.stroke();
+  ctx.fillStyle = '#232833';
+  ctx.fillRect(10, -3.5, 24, 6);
+  ctx.fillRect(10, 1.5, 5, 8);
+  ctx.fillStyle = '#10141d'; ctx.fillRect(30, -2.5, 5, 4);
+  if(e.tele>0){
+    ctx.strokeStyle = 'rgba(255,80,80,.4)'; ctx.lineWidth = 1.6;
+    ctx.setLineDash([4,7]);
+    ctx.beginPath(); ctx.moveTo(24,0); ctx.lineTo(230,0); ctx.stroke();
+    ctx.setLineDash([]);
+  }
+  ctx.restore();
+  const hgr = ctx.createRadialGradient(-4, -23, 2, 0, -18, 15);
+  hgr.addColorStop(0, e.flashT>0 ? '#ffffff' : '#a8888f'); hgr.addColorStop(1, e.flashT>0 ? '#ffffff' : '#5c4249');
+  ctx.fillStyle = hgr;
+  ctx.strokeStyle = '#2b1d22'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.arc(0,-18,12,0,TAU); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#c9302c'; ctx.lineWidth = 3;
+  ctx.beginPath(); ctx.arc(0,-18,13, Math.PI*1.1, Math.PI*1.9); ctx.stroke();
+  const fx = Math.cos(ang)*3.5;
+  ctx.fillStyle = '#ffd6d6';
+  ctx.beginPath(); ctx.arc(-4+fx,-19,2,0,TAU); ctx.fill();
+  ctx.beginPath(); ctx.arc(4+fx,-19,2,0,TAU); ctx.fill();
+  ctx.restore();
+  hpBar(e);
+  if(e.tele>0){ ctx.strokeStyle='rgba(255,80,80,.55)'; ctx.lineWidth=2.5; ctx.beginPath(); ctx.arc(e.x,e.y, e.r+9, 0, TAU); ctx.stroke(); }
 }
 
 function hpBar(e){
@@ -829,7 +979,43 @@ function render(){
 
   ctx.drawImage(bg, 0, 0);
 
-  // тени препятствий мелкие — внутри drawObstacle
+  // качающиеся кустики травы
+  const nowMs = performance.now();
+  ctx.strokeStyle = 'rgba(26,72,32,.5)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+  for(const t of tufts){
+    const sw = Math.sin(nowMs/700 + t.ph)*2.5*t.s;
+    for(let b=-1;b<=1;b++){
+      ctx.beginPath();
+      ctx.moveTo(t.x+b*3*t.s, t.y);
+      ctx.quadraticCurveTo(t.x+b*3*t.s+sw*.5, t.y-6*t.s, t.x+b*4*t.s+sw, t.y-11*t.s);
+      ctx.stroke();
+    }
+  }
+  // блики на воде
+  ctx.strokeStyle = 'rgba(255,255,255,.20)'; ctx.lineWidth = 2;
+  for(let i=0;i<4;i++){
+    const ph = nowMs/1300 + i*1.7;
+    ctx.beginPath();
+    ctx.ellipse(pond.x+Math.cos(ph)*34, pond.y+Math.sin(ph)*pond.ry*.55, pond.rx*.45*(0.55+0.45*Math.cos(ph*1.3)), 3.2, 0, 0, TAU);
+    ctx.stroke();
+  }
+  // светлячки / пылинки
+  for(const m of motes){
+    const a = .06 + .07*Math.abs(Math.sin(nowMs/1000 + m.ph));
+    ctx.globalAlpha = a;
+    ctx.fillStyle = m.warm ? '#ffe9a8' : '#cfe8ff';
+    ctx.beginPath(); ctx.arc(m.x, m.y, m.r, 0, TAU); ctx.fill();
+  }
+  ctx.globalAlpha = 1;
+  // свет от выстрела игрока
+  if(player && player.muzzle>0){
+    const mm = player.muzzle/.07;
+    const mxp = player.x+Math.cos(player.aim)*34, myp = player.y-6+Math.sin(player.aim)*34;
+    const lg = ctx.createRadialGradient(mxp,myp,2, mxp,myp, 70*mm+20);
+    lg.addColorStop(0,'rgba(255,214,120,.30)'); lg.addColorStop(1,'rgba(255,214,120,0)');
+    ctx.fillStyle = lg;
+    ctx.beginPath(); ctx.arc(mxp,myp, 70*mm+20, 0, TAU); ctx.fill();
+  }
 
   // объекты и сущности по глубине
   const drawables = [];
@@ -844,12 +1030,24 @@ function render(){
       if(d.o.type==='tree') drawTree(d.o);
       else drawObstacle(d.o);
     }
-    else if(d.e){ d.e.kind==='zombie' ? drawZombie(d.e) : drawArcher(d.e); }
+    else if(d.e){ d.e.kind==='zombie' ? drawZombie(d.e) : d.e.kind==='gunner' ? drawGunner(d.e) : drawArcher(d.e); }
     else if(d.c) drawCoin(d.c);
     else drawStickman(d.p);
   }
 
   for(const b of bullets) drawBullet(b);
+
+  // кольца спавна
+  for(const r of rings){
+    const a = clamp(r.life/r.t, 0, 1);
+    ctx.globalAlpha = a*.8;
+    ctx.strokeStyle = '#b18cff'; ctx.lineWidth = 2.5;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = a*.35;
+    ctx.strokeStyle = '#e0c8ff'; ctx.lineWidth = 1.2;
+    ctx.beginPath(); ctx.arc(r.x, r.y, r.r*.7, 0, TAU); ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
 
   // частицы
   for(const p of parts){
@@ -1049,6 +1247,11 @@ function loop(now){
       // лёгкая анимация в меню/смерти
       for(let i=parts.length-1;i>=0;i--){ const p=parts[i]; p.life-=dt; p.x+=p.vx*dt; p.y+=p.vy*dt; p.vx*=Math.pow(.05,dt); p.vy*=Math.pow(.05,dt); if(p.life<=0) parts.splice(i,1); }
       shake = Math.max(0, shake-dt*30); flash = Math.max(0, flash-dt*3);
+    }
+    for(const m of motes){
+      m.x += m.vx*dt; m.y += m.vy*dt;
+      if(m.x<0) m.x+=WORLD.w; if(m.x>WORLD.w) m.x-=WORLD.w;
+      if(m.y<0) m.y+=WORLD.h; if(m.y>WORLD.h) m.y-=WORLD.h;
     }
     mx_last = (keys['d']||keys['в']?1:0)-(keys['a']||keys['ф']?1:0);
     my_last = (keys['s']||keys['ы']?1:0)-(keys['w']||keys['ц']?1:0);
