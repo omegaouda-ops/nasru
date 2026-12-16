@@ -68,7 +68,7 @@
 <div class="overlay" id="startOverlay">
   <div class="panel">
     <h1>🎯 STICKMAN ARENA</h1>
-    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.5 — патроны, перезарядка, пистолетчики, увороты мобов</span></div>
+    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.6 — безопасный звук, защита камеры</span></div>
     <div class="hint" style="margin-bottom:16px">
       <span class="key">W A S D</span> — движение &nbsp;•&nbsp; <span class="key">Мышь</span> — прицел &nbsp;•&nbsp; <span class="key">ЛКМ</span> — стрелять (удерживать)<br>
       📱 На телефоне: левая половина экрана — джойстик движения, правая — прицел и стрельба<br>
@@ -133,14 +133,16 @@ let AC = null;
 function audio(){ if(!AC){ try{ AC = new (window.AudioContext||window.webkitAudioContext)(); }catch(e){} } if(AC && AC.state==='suspended') AC.resume(); }
 function beep(f, dur, type='square', vol=0.12, slide=0){
   if(!AC) return;
-  const t = AC.currentTime;
-  const o = AC.createOscillator(), g = AC.createGain();
-  o.type = type; o.frequency.setValueAtTime(f, t);
-  if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f+slide), t+dur);
-  g.gain.setValueAtTime(vol, t);
-  g.gain.exponentialRampToValueAtTime(0.001, t+dur);
-  o.connect(g); g.connect(AC.destination);
-  o.start(t); o.stop(t+dur+0.02);
+  try {
+    const t = AC.currentTime;
+    const o = AC.createOscillator(), g = AC.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if(slide) o.frequency.exponentialRampToValueAtTime(Math.max(30, f+slide), t+dur);
+    g.gain.setValueAtTime(vol, t);
+    g.gain.exponentialRampToValueAtTime(0.001, t+dur);
+    o.connect(g); g.connect(AC.destination);
+    o.start(t); o.stop(t+dur+0.02);
+  } catch(e){}
 }
 const SFX = {
   shoot: ()=> beep(170, .09, 'square', .07, -90),
@@ -697,7 +699,7 @@ function updateHUD(){
   document.getElementById('wepPill').textContent = player.reloading>0
     ? '⟳ Перезарядка...'
     : `🔫 ${WEAPONS[save.weapon].name} ${player.ammo}/${player.magSize}`;
-  document.getElementById('dbg').textContent = `x:${Math.round(player.x)} y:${Math.round(player.y)} | cam:${Math.round(cam.x)},${Math.round(cam.y)}`;
+  document.getElementById('dbg').textContent = `v1.6 | x:${Math.round(player.x)} y:${Math.round(player.y)} | cam:${Math.round(cam.x)},${Math.round(cam.y)}`;
 }
 
 /* ============================== РИСОВАНИЕ ============================== */
