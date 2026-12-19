@@ -68,7 +68,7 @@
 <div class="overlay" id="startOverlay">
   <div class="panel">
     <h1>🎯 STICKMAN ARENA <span style="font-size:14px;color:#7ec8ff;vertical-align:middle">v1.8</span></h1>
-    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.8 — вся карта всегда на экране, как в Brawl Stars</span></div>
+    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.9 — автоподгонка карты каждый кадр</span></div>
     <div class="hint" style="margin-bottom:16px">
       <span class="key">W A S D</span> — движение &nbsp;•&nbsp; <span class="key">Мышь</span> — прицел &nbsp;•&nbsp; <span class="key">ЛКМ</span> — стрелять (удерживать)<br>
       📱 На телефоне: левая половина экрана — джойстик движения, правая — прицел и стрельба<br>
@@ -112,10 +112,12 @@ const cv = document.getElementById('game');
 const ctx = cv.getContext('2d');
 const WORLD = { w: 1700, h: 1300 };
 let VW = 0, VH = 0, DPR = 1, ZOOM = 1, OFFX = 0, OFFY = 0;
-function resize(){
+function resize(){ fit(); }
+function fit(){
   DPR = Math.min(window.devicePixelRatio || 1, 2);
   VW = window.innerWidth; VH = window.innerHeight;
-  cv.width = VW * DPR; cv.height = VH * DPR;
+  const w = Math.round(VW*DPR), h = Math.round(VH*DPR);
+  if(cv.width!==w || cv.height!==h){ cv.width=w; cv.height=h; }
   ctx.setTransform(DPR,0,0,DPR,0,0);
   ZOOM = Math.min(VW/WORLD.w, VH/WORLD.h);
   if(!(ZOOM>0) || !isFinite(ZOOM)) ZOOM = 1;
@@ -692,7 +694,7 @@ function updateHUD(){
   document.getElementById('wepPill').textContent = player.reloading>0
     ? '⟳ Перезарядка...'
     : `🔫 ${WEAPONS[save.weapon].name} ${player.ammo}/${player.magSize}`;
-  document.getElementById('dbg').textContent = `v1.8 | x:${Math.round(player.x)} y:${Math.round(player.y)} | вся карта на экране`;
+  document.getElementById('dbg').textContent = `v1.9 | x:${Math.round(player.x)} y:${Math.round(player.y)} | экран ${VW}x${VH} карта ${Math.round(1700*ZOOM)}x${Math.round(1300*ZOOM)} сдвиг ${Math.round(OFFX)},${Math.round(OFFY)}`;
 }
 
 /* ============================== РИСОВАНИЕ ============================== */
@@ -1022,6 +1024,7 @@ function drawTree(o){
 }
 
 function render(){
+  fit();
   const sx = (Math.random()-.5)*shake, sy = (Math.random()-.5)*shake;
   ctx.fillStyle = '#0b1220';
   ctx.fillRect(0, 0, VW, VH);
