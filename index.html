@@ -7,7 +7,7 @@
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
   html,body { width:100%; height:100%; overflow:hidden; background:#0b1220; font-family:'Trebuchet MS', 'Segoe UI', sans-serif; }
-  #game { display:block; width:100vw; height:100vh; cursor:crosshair; }
+  #game { display:block; position:fixed; left:50%; top:50%; transform:translate(-50%,-50%); cursor:crosshair; }
   .hud { position:fixed; pointer-events:none; z-index:10; }
 
   #topbar { top:14px; left:14px; display:flex; flex-direction:column; gap:8px; }
@@ -67,8 +67,8 @@
 
 <div class="overlay" id="startOverlay">
   <div class="panel">
-    <h1>🎯 STICKMAN ARENA <span style="font-size:14px;color:#7ec8ff;vertical-align:middle">v1.9</span></h1>
-    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v1.9 — автоподгонка карты каждый кадр</span></div>
+    <h1>🎯 STICKMAN ARENA <span style="font-size:14px;color:#7ec8ff;vertical-align:middle">v2.0</span></h1>
+    <div class="sub">Защищай центр арены от волн зомби и лучников<br><span style="color:#5b6b8c;font-size:12px">версия v2.0 — canvas по размеру карты, центрирование через CSS</span></div>
     <div class="hint" style="margin-bottom:16px">
       <span class="key">W A S D</span> — движение &nbsp;•&nbsp; <span class="key">Мышь</span> — прицел &nbsp;•&nbsp; <span class="key">ЛКМ</span> — стрелять (удерживать)<br>
       📱 На телефоне: левая половина экрана — джойстик движения, правая — прицел и стрельба<br>
@@ -115,14 +115,16 @@ let VW = 0, VH = 0, DPR = 1, ZOOM = 1, OFFX = 0, OFFY = 0;
 function resize(){ fit(); }
 function fit(){
   DPR = Math.min(window.devicePixelRatio || 1, 2);
-  VW = window.innerWidth; VH = window.innerHeight;
+  const winW = window.innerWidth, winH = window.innerHeight;
+  ZOOM = Math.min(winW/WORLD.w, winH/WORLD.h);
+  if(!(ZOOM>0) || !isFinite(ZOOM)) ZOOM = 1;
+  VW = Math.round(WORLD.w*ZOOM); VH = Math.round(WORLD.h*ZOOM);
   const w = Math.round(VW*DPR), h = Math.round(VH*DPR);
   if(cv.width!==w || cv.height!==h){ cv.width=w; cv.height=h; }
+  cv.style.width = VW+'px'; cv.style.height = VH+'px';
   ctx.setTransform(DPR,0,0,DPR,0,0);
-  ZOOM = Math.min(VW/WORLD.w, VH/WORLD.h);
-  if(!(ZOOM>0) || !isFinite(ZOOM)) ZOOM = 1;
-  OFFX = (VW - WORLD.w*ZOOM)/2;
-  OFFY = (VH - WORLD.h*ZOOM)/2;
+  const r = cv.getBoundingClientRect();
+  OFFX = r.left; OFFY = r.top;
 }
 window.addEventListener('resize', resize); resize();
 
@@ -694,7 +696,7 @@ function updateHUD(){
   document.getElementById('wepPill').textContent = player.reloading>0
     ? '⟳ Перезарядка...'
     : `🔫 ${WEAPONS[save.weapon].name} ${player.ammo}/${player.magSize}`;
-  document.getElementById('dbg').textContent = `v1.9 | x:${Math.round(player.x)} y:${Math.round(player.y)} | экран ${VW}x${VH} карта ${Math.round(1700*ZOOM)}x${Math.round(1300*ZOOM)} сдвиг ${Math.round(OFFX)},${Math.round(OFFY)}`;
+  document.getElementById('dbg').textContent = `v2.0 | x:${Math.round(player.x)} y:${Math.round(player.y)} | экран ${window.innerWidth}x${window.innerHeight} карта ${VW}x${VH} сдвиг ${Math.round(OFFX)},${Math.round(OFFY)}`;
 }
 
 /* ============================== РИСОВАНИЕ ============================== */
@@ -1029,7 +1031,7 @@ function render(){
   ctx.fillStyle = '#0b1220';
   ctx.fillRect(0, 0, VW, VH);
   ctx.save();
-  ctx.translate(OFFX + sx*ZOOM, OFFY + sy*ZOOM);
+  ctx.translate(sx*ZOOM, sy*ZOOM);
   ctx.scale(ZOOM, ZOOM);
 
   ctx.drawImage(bg, 0, 0);
@@ -1226,10 +1228,10 @@ window.addEventListener('keydown', e=>{
   if(e.key===' ') e.preventDefault();
 });
 window.addEventListener('keyup', e=>{ keys[e.key.toLowerCase()] = false; });
-cv.addEventListener('mousemove', e=>{ mouse.x = e.clientX; mouse.y = e.clientY; });
-cv.addEventListener('mousedown', e=>{ if(e.button===0){ mouse.down = true; audio(); } });
+window.addEventListener('mousemove', e=>{ mouse.x = e.clientX; mouse.y = e.clientY; });
+window.addEventListener('mousedown', e=>{ if(e.button===0){ mouse.down = true; audio(); } });
 window.addEventListener('mouseup', e=>{ if(e.button===0) mouse.down = false; });
-cv.addEventListener('contextmenu', e=>e.preventDefault());
+window.addEventListener('contextmenu', e=>e.preventDefault());
 cv.style.touchAction = 'none';
 
 /* сенсорное управление: левая половина — джойстик, правая — прицел и огонь */
